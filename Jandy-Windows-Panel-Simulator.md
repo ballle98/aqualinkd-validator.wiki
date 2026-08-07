@@ -73,16 +73,232 @@ red is power.
 
 ## Virtual serial transport
 
-A physical RS485 electrical layer is probably not required when both endpoints
-are software. The Jandy application needs a Windows COM port and AqualinkD
-needs a Linux TTY; a raw bidirectional byte stream can join them. This remains
-an integration assumption until it has been exercised against every Jandy
-simulator included in the package.
+A physical RS485 electrical layer is not required when both endpoints are
+software. The Jandy application needs a Windows COM port and AqualinkD needs a
+Linux TTY; a raw bidirectional byte stream can join them. The WSL/Wine setup
+below has completed PDA initialization against the `E260808 (PD 8 Combo)`
+model, reported panel revision `T.0.1`, and reached AqualinkD API status
+`Ready`. It has also subsequently experienced a simulator communication error,
+so treat this as a useful development setup rather than a proven continuous
+test environment.
 
 Use raw transport. Do not use Telnet mode: Telnet negotiation and escaping can
 alter binary RS485 packet bytes.
 
-### Recommended: Windows VM on the Linux AqualinkD host
+### WSL 2 and Wine on the AqualinkD host
+
+This is the lowest-overhead software-only topology tested so far. It runs the
+32-bit Jandy Power Center program under Wine/WSLg and builds AqualinkD natively
+inside the same x86-64 WSL distribution:
+
+```text
+Jandy Power Center -> Wine COM3 -> PTY <- socat -> PTY <- AqualinkD
+```
+
+The Jandy installer contains several applications. For a PDA AqualinkD test,
+use `Pwrcntr.exe`, which simulates the RS master power center. Do not use
+`PDA.exe` as the panel: that program simulates an AquaPalm handheld and is
+another RS client.
+
+#### Install Wine and copy the simulator
+
+The simulator is a 32-bit Windows application. On Ubuntu 24.04 under WSL 2:
+
+```bash
+sudo dpkg --add-architecture i386
+sudo apt-get update
+sudo apt-get install wine wine32:i386 wine64 socat
+```
+
+Installing Wine's 32-bit dependencies used approximately 1.85 GB in the tested
+Ubuntu environment. The running panel simulator, Wine helpers, and `socat`
+used roughly 100 MB of memory, substantially less than a Windows VM.
+
+Install the official Jandy package on Windows, then copy the complete
+`C:\Program Files (x86)\Alwin32` directory into WSL. Keep all DLL, OCX, button,
+and executable files together. For example:
+
+```bash
+mkdir -p ~/.local/share/aqualink-simulator
+cp -a "/mnt/c/Program Files (x86)/Alwin32" \
+  ~/.local/share/aqualink-simulator/
+```
+
+If the simulator is installed on another Windows computer, copy the same
+directory with SMB, `scp`, or another private file-transfer method. Do not add
+these files to the validator repository; the simulator has no published
+redistribution license.
+
+Create a dedicated 32-bit Wine prefix and register the FarPoint button control
+used by the applications:
+
+```bash
+WINEARCH=win32 WINEPREFIX="$HOME/.wine-aqualink" wineboot -u
+cd ~/.local/share/aqualink-simulator/Alwin32
+WINEPREFIX="$HOME/.wine-aqualink" wine regsvr32 ./btn32a20.ocx
+```
+
+Routine first-run Wine OLE/RPC diagnostics can appear even when Power Center
+starts successfully. A missing-class dialog from the application generally
+means `btn32a20.ocx` was not registered in this same Wine prefix.
+
+#### Create the local virtual RS485 cable
+
+Start one `socat` process with a PTY at each end:
+
+```bash
+socat -d -d \
+  PTY,link=/tmp/jandy-panel,raw,echo=0,mode=666 \
+  PTY,link=/tmp/aqualinkd-panel,raw,echo=0,mode=666
+```
+
+Leave it running. Its startup output prints the two allocated `/dev/pts/N`
+paths. Resolve them in another terminal:
+
+```bash
+readlink -f /tmp/jandy-panel
+readlink -f /tmp/aqualinkd-panel
+```
+
+The PTY numbers change whenever `socat` is restarted. Map Wine COM3 directly
+to the first resolved `/dev/pts/N` path. Avoid leaving COM3 pointed through an
+intermediate `/tmp` symlink; the tested Wine setup did not reliably open that
+nested mapping.
+
+For example, if `/tmp/jandy-panel` resolves to `/dev/pts/6`:
+
+```bash
+unlink ~/.wine-aqualink/dosdevices/com3 2>/dev/null || true
+ln -s /dev/pts/6 ~/.wine-aqualink/dosdevices/com3
+WINEPREFIX="$HOME/.wine-aqualink" wine reg add \
+  'HKLM\Software\Wine\Ports' /v COM3 /d /dev/pts/6 /f
+```
+
+Use the second resolved path directly in the temporary AqualinkD configuration.
+Following a user-owned `/tmp` symlink from a root AqualinkD process can be
+rejected by Linux protected-symlink handling. For example:
+
+```ini
+listen_address=http://127.0.0.1:8081
+serial_port=/dev/pts/12
+web_directory=/home/USER/git/AqualinkD/web/
+panel_type=PD-8 Combo
+device_id=0x60
+```
+
+`device_id=0x60` is important with the tested PDA simulator. With
+`device_id=0xFF`, Power Center completed one startup probe sweep while
+AqualinkD was auto-configuring, then stopped before AqualinkD claimed the PDA
+address. The fixed ID lets AqualinkD acknowledge the first `0x60` probe.
+
+#### Start Power Center and AqualinkD
+
+Build the native WSL binary:
+
+```bash
+cd ~/git/AqualinkD
+make -j"$(nproc)" amd64
+```
+
+Start Power Center. The `NO_SLEEP_DELAYS` argument is used by the installed
+Windows shortcut:
+
+```bash
+cd ~/.local/share/aqualink-simulator/Alwin32
+WINEPREFIX="$HOME/.wine-aqualink" wine ./Pwrcntr.exe NO_SLEEP_DELAYS
+```
+
+In Power Center, select:
+
+1. **Model -> E260808 (PD 8 Combo)**
+2. **Comm Port -> COM3**
+3. **Switch Power**
+
+`Switch Power` is a direct menu command, not a dropdown. Click the menu text
+itself or press `Alt+S`. To restart the simulated panel, invoke it once to turn
+power off and again to turn power on.
+
+Start AqualinkD before powering up the simulated panel so it is already waiting
+for the first probe:
+
+```bash
+cd ~/git/AqualinkD
+sudo ./release/aqualinkd-amd64 -d -vv -m \
+  -c /tmp/aqualinkd-wsl.conf
+```
+
+A successful startup includes messages equivalent to:
+
+```text
+Got probe on '0x60' Standard Protocol
+Panel REV T.0.1 from PDA
+Starting programming thread 'Init PDA'
+```
+
+The following request should eventually report `"status":"Ready"`, panel type
+`PDA-8 Combo`, and version `T.0.1`:
+
+```bash
+curl http://127.0.0.1:8081/api/status
+```
+
+To confirm whether Power Center actually opened COM3, inspect both endpoints:
+
+```bash
+lsof /dev/pts/6 /dev/pts/12
+```
+
+The Power Center process and `wineserver` should hold the Wine-side PTY, while
+AqualinkD and `socat` hold their respective endpoints.
+
+#### Known WSL/Wine limitations
+
+- The tested session completed initialization and reached `Ready`, but later
+  displayed a simulator communication error. The cause has not yet been
+  isolated.
+- PTY allocation is dynamic. Re-resolve both paths and update COM3 and the
+  AqualinkD configuration after restarting `socat`.
+- PTYs do not implement FTDI low-latency ioctls. AqualinkD logs a harmless
+  `Inappropriate ioctl for device` warning for this virtual transport.
+- Wine serial diagnostics can be enabled by launching Power Center with
+  `WINEDEBUG=+comm`. They are extremely verbose.
+- Functional testing is useful, but timing measurements over Wine and PTYs are
+  not equivalent to measurements on a physical RS485 bus.
+
+### Serial port to raw TCP
+
+The Wine-side PTY can be transported to AqualinkD on another Linux system when
+local execution is not desired. On the WSL/Wine host, replace the PTY-to-PTY
+bridge with a raw TCP listener:
+
+```bash
+socat -d -d \
+  PTY,link=/tmp/jandy-panel,raw,echo=0,mode=666 \
+  TCP-LISTEN:7000,reuseaddr
+```
+
+Map Wine COM3 directly to the resolved `/dev/pts/N` path as described above.
+On the AqualinkD host, create the receiving PTY:
+
+```bash
+socat -d -d \
+  PTY,link=/tmp/aqualinkd-panel,raw,echo=0,mode=660 \
+  TCP:WINDOWS_OR_WSL_HOST:7000
+```
+
+Configure AqualinkD with the resolved receiving `/dev/pts/N` path and
+`device_id=0x60` for the PDA model.
+
+WSL 2 uses NAT networking by default. A remote machine generally cannot reach
+the WSL address through the Windows LAN address without WSL mirrored
+networking or an explicit Windows port-forward and firewall rule. This is not
+needed when Wine and AqualinkD both run in the same WSL distribution.
+
+Raw TCP has no authentication, encryption, packet boundaries, or reconnect
+management. Restrict port 7000 to loopback or a trusted private network, and
+use an authenticated tunnel across untrusted networks.
+
+### Alternative: Windows VM on the Linux AqualinkD host
 
 When the Jandy simulator runs in a QEMU/KVM Windows VM on the same Linux host,
 give the VM an emulated serial port backed by a host pseudo-terminal. Windows
@@ -167,8 +383,12 @@ Then use the following AqualinkD setting:
 
 ```ini
 serial_port=/run/aqualinkd-jandy
-device_id=0xFF
+device_id=0x60
 ```
+
+The fixed `0x60` address applies to the PDA panel model. Use an address
+appropriate for the selected simulator model when testing a different
+protocol.
 
 The com0com project documents the paired-port and TCP arrangement in [Using
 com0com and
@@ -188,9 +408,10 @@ Jandy simulator begins polling:
 
 1. PTY/TCP bridge, if used.
 2. Windows virtual-COM bridge, if used.
-3. Jandy panel simulator.
+3. Jandy panel simulator, with simulated power still off.
 4. AqualinkD in the foreground.
-5. Validator scenario.
+5. Switch on the simulated panel so AqualinkD sees its first probe.
+6. Validator scenario.
 
 Example foreground AqualinkD invocation:
 
@@ -202,7 +423,7 @@ Confirm that:
 
 - the Jandy simulator opens the selected COM port;
 - AqualinkD remains running and receives serial packets;
-- AqualinkD discovers usable device IDs;
+- AqualinkD acknowledges the configured device ID;
 - `/api/status` and `/api/devices` become available; and
 - one simple HTTP action produces the expected serial and status changes.
 
