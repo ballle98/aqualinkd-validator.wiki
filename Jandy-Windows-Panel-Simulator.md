@@ -341,66 +341,6 @@ socket. Its [character-device
 documentation](https://www.qemu.org/docs/master/system/invocation.html#hxtool-5)
 documents two-way socket backends and the `nodelay` option.
 
-### Native or remote Windows: com0com plus raw TCP
-
-For Windows running on a separate physical or virtual machine, the open-source
-[com0com](https://com0com.sourceforge.net/) project can create a virtual
-null-modem pair. Its `com2tcp` utility connects one side of that pair to a raw
-TCP socket.
-
-The upstream signed com0com release is from 2017. Current Windows 10/11 driver
-signature, Secure Boot, or Memory Integrity policies may reject it. Do not
-disable Windows security controls on a general-purpose workstation merely to
-install it; prefer a disposable VM or a currently maintained signed virtual
-serial product if the upstream driver is rejected.
-
-Create or rename a pair so that the Jandy program gets a conventional COM
-name, for example `COM10`, while `com2tcp` uses the other endpoint, `CNCB0`.
-Using com0com's **Setup Command Prompt**:
-
-```text
-change CNCA0 PortName=COM10
-list
-```
-
-On Linux, create a PTY and a raw TCP listener. The example listener must be
-restricted by host firewall rules to the Windows host or a private VM network:
-
-```bash
-sudo socat -d -d \
-  PTY,link=/run/aqualinkd-jandy,raw,echo=0,mode=660 \
-  TCP-LISTEN:5000,reuseaddr
-```
-
-On Windows, connect the other virtual endpoint to the Linux host without the
-`--telnet` option:
-
-```powershell
-com2tcp --ignore-dsr --baud 9600 \\.\CNCB0 LINUX_HOST_IP 5000
-```
-
-Then use the following AqualinkD setting:
-
-```ini
-serial_port=/run/aqualinkd-jandy
-device_id=0x60
-```
-
-The fixed `0x60` address applies to the PDA panel model. Use an address
-appropriate for the selected simulator model when testing a different
-protocol.
-
-The com0com project documents the paired-port and TCP arrangement in [Using
-com0com and
-com2tcp](https://com0com.sourceforge.net/doc/UsingCom0com.pdf), and describes
-raw COM-to-TCP bridging in the [com2tcp
-README](https://com0com.sourceforge.net/com2tcp/ReadMe.txt).
-
-Raw TCP has no authentication or encryption. Keep it on loopback or an isolated
-private network. If the Windows and Linux hosts communicate across an untrusted
-network, carry the socket through an authenticated tunnel instead of exposing
-port 5000 publicly.
-
 ## Startup and validation
 
 Start components in this order so every receiving endpoint exists before the
