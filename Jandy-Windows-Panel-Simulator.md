@@ -1,22 +1,23 @@
-# Jandy Windows panel simulator
+# Jandy Power Center emulator
 
-Jandy published a legacy Windows AquaLink RS panel simulator that can provide
-the controller side of an AqualinkD validation setup. This is different from
-AqualinkD's browser-based AllButton, OneTouch, and PDA user-interface
-simulators: the Jandy program acts as the RS master panel to which AqualinkD
-connects.
+Jandy published a legacy Windows AquaLink RS package under the *simulator*
+name. This guide calls its `Pwrcntr.exe` application the **Jandy Power Center
+emulator** because it provides the southbound RS485 master-panel side of an
+AqualinkD validation setup. This is different from AqualinkD's northbound
+AllButton, OneTouch, and AquaPDA browser/WebSocket interface emulators.
 
-The Jandy simulator is useful for repeatable functional testing without a
+The Power Center emulator is useful for repeatable functional testing without a
 physical AquaLink power-center board. It is not a perfect replacement for
 hardware. It is reportedly slow, and some behavior such as light modes is
 incomplete. Timing-sensitive results, especially PDA results, must record
 whether the transport was physical or virtual.
 
-## Obtain and install the simulator
+## Obtain and install the Power Center emulator
 
 1. Open Jandy's [AquaLink OneTouch product
    page](https://www.jandy.com/en/products/pool-automation/user-interfaces/aqualink-onetouch).
-2. Under **Downloads**, select **AquaLink RS Simulator**. The download is a
+2. Under **Downloads**, select **AquaLink RS Simulator**. This is Jandy's
+   published product name. The download is a
    Windows executable named `AquaLink_RS_Simulator.EXE`, currently listed as
    7.51 MB.
 3. Run the installer on a Windows computer or Windows VM and follow its setup
@@ -40,7 +41,7 @@ Simulator?](https://www.reddit.com/r/pools/comments/1t3x6ck/where_can_i_find_the
 The known-working topology uses two USB-to-RS485 adapters:
 
 ```text
-Jandy simulator -> Windows COM port -> USB/RS485 adapter
+Jandy Power Center emulator -> Windows COM port -> USB/RS485 adapter
                                       A ===== A
                                       B ===== B
 AqualinkD       -> Linux TTY        -> USB/RS485 adapter
@@ -53,7 +54,7 @@ AqualinkD       -> Linux TTY        -> USB/RS485 adapter
    preferable when separate computers are involved.
 4. If there is no traffic, try swapping A and B at one end. Vendors do not use
    A/B polarity labels consistently.
-5. Select the Windows adapter's COM port in the Jandy simulator. If serial
+5. Select the Windows adapter's COM port in the Power Center emulator. If serial
    settings are requested, use 9600 baud, 8 data bits, no parity, and one stop
    bit.
 6. On Linux, prefer the stable path under `/dev/serial/by-id/` rather than a
@@ -78,7 +79,7 @@ software. The Jandy application needs a Windows COM port and AqualinkD needs a
 Linux TTY; a raw bidirectional byte stream can join them. The WSL/Wine setup
 below has completed PDA initialization against the `E260808 (PD 8 Combo)`
 model, reported panel revision `T.0.1`, and reached AqualinkD API status
-`Ready`. It has also subsequently experienced a simulator communication error,
+`Ready`. It has also subsequently experienced a Power Center communication error,
 so treat this as a useful development setup rather than a proven continuous
 test environment.
 
@@ -100,9 +101,9 @@ use `Pwrcntr.exe`, which simulates the RS master power center. Do not use
 `PDA.exe` as the panel: that program simulates an AquaPalm handheld and is
 another RS client.
 
-#### Install Wine and copy the simulator
+#### Install Wine and copy the Power Center emulator
 
-The simulator is a 32-bit Windows application. On Ubuntu 24.04 under WSL 2:
+The Power Center emulator is a 32-bit Windows application. On Ubuntu 24.04 under WSL 2:
 
 ```bash
 sudo dpkg --add-architecture i386
@@ -111,7 +112,7 @@ sudo apt-get install wine wine32:i386 wine64 socat
 ```
 
 Installing Wine's 32-bit dependencies used approximately 1.85 GB in the tested
-Ubuntu environment. The running panel simulator, Wine helpers, and `socat`
+Ubuntu environment. The running Power Center emulator, Wine helpers, and `socat`
 used roughly 100 MB of memory, substantially less than a Windows VM.
 
 Install the official Jandy package on Windows, then copy the complete
@@ -124,9 +125,9 @@ cp -a "/mnt/c/Program Files (x86)/Alwin32" \
   ~/.local/share/aqualink-simulator/
 ```
 
-If the simulator is installed on another Windows computer, copy the same
+If the Power Center emulator is installed on another Windows computer, copy the same
 directory with SMB, `scp`, or another private file-transfer method. Do not add
-these files to the validator repository; the simulator has no published
+these files to the validator repository; the package has no published
 redistribution license.
 
 Create a dedicated 32-bit Wine prefix and register the FarPoint button control
@@ -186,7 +187,7 @@ panel_type=PD-8 Combo
 device_id=0x60
 ```
 
-`device_id=0x60` is important with the tested PDA simulator. With
+`device_id=0x60` is important with the tested PDA panel model. With
 `device_id=0xFF`, Power Center completed one startup probe sweep while
 AqualinkD was auto-configuring, then stopped before AqualinkD claimed the PDA
 address. The fixed ID lets AqualinkD acknowledge the first `0x60` probe.
@@ -254,7 +255,7 @@ AqualinkD and `socat` hold their respective endpoints.
 #### Known WSL/Wine limitations
 
 - The tested session completed initialization and reached `Ready`, but later
-  displayed a simulator communication error. The cause has not yet been
+  displayed a Power Center communication error. The cause has not yet been
   isolated.
 - PTY allocation is dynamic. Re-resolve both paths and update COM3 and the
   AqualinkD configuration after restarting `socat`.
@@ -300,7 +301,7 @@ use an authenticated tunnel across untrusted networks.
 
 ### Alternative: Windows VM on the Linux AqualinkD host
 
-When the Jandy simulator runs in a QEMU/KVM Windows VM on the same Linux host,
+When the Jandy Power Center emulator runs in a QEMU/KVM Windows VM on the same Linux host,
 give the VM an emulated serial port backed by a host pseudo-terminal. Windows
 sees a normal COM port, so no third-party Windows virtual-COM driver is needed.
 
@@ -316,7 +317,7 @@ domain XML is:
 After the VM starts:
 
 1. Confirm the new COM port in Windows Device Manager and select it in the
-   Jandy simulator.
+   Power Center emulator.
 2. Inspect the live domain XML for the serial device's generated
    `/dev/pts/N` source path.
 3. Generate the validator's AqualinkD configuration with that path as
@@ -344,11 +345,11 @@ documents two-way socket backends and the `nodelay` option.
 ## Startup and validation
 
 Start components in this order so every receiving endpoint exists before the
-Jandy simulator begins polling:
+Power Center emulator begins polling:
 
 1. PTY/TCP bridge, if used.
 2. Windows virtual-COM bridge, if used.
-3. Jandy panel simulator, with simulated power still off.
+3. Jandy Power Center emulator, with emulated power still off.
 4. AqualinkD in the foreground.
 5. Switch on the simulated panel so AqualinkD sees its first probe.
 6. Validator scenario.
@@ -361,7 +362,7 @@ sudo aqualinkd -d -vv -c /path/to/generated-aqualinkd.conf
 
 Confirm that:
 
-- the Jandy simulator opens the selected COM port;
+- the Power Center emulator opens the selected COM port;
 - AqualinkD remains running and receives serial packets;
 - AqualinkD acknowledges the configured device ID;
 - `/api/status` and `/api/devices` become available; and
@@ -374,7 +375,7 @@ PDA timing tests.
 
 Every run should record:
 
-- Jandy simulator package hash and displayed simulator/revision;
+- Jandy package hash and displayed panel model/revision;
 - Windows version and whether it is physical or virtual;
 - transport type: physical RS485, direct VM PTY, or TCP-backed virtual COM;
 - virtual serial, hypervisor, bridge, and adapter versions;

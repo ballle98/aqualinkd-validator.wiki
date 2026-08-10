@@ -2,4 +2,5 @@ Welcome to the aqualinkd-validator wiki!
 
 ## Guides
 
-- [Jandy Windows panel simulator](Jandy-Windows-Panel-Simulator)
+- [High-level design](High-Level-Design)
+- [Jandy Power Center emulator](Jandy-Windows-Panel-Simulator)
