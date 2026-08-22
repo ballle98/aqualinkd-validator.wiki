@@ -10,7 +10,7 @@ a controlled southbound test environment.
 ```mermaid
 flowchart TB
   Author[Contributor]
-  Definitions["Test definitions<br/>Python cases today<br/>versioned YAML planned"]
+  Definitions["Strict versioned YAML<br/>testcases and suites"]
   CLI["Validator CLI<br/>permissions and suite selection"]
   Runner["Scenario runner<br/>steps, deadlines, assertions"]
   Safety["State model and restoration<br/>original snapshot and safe ordering"]
@@ -19,10 +19,10 @@ flowchart TB
   API["HTTP client<br/>actions and state polling"]
   AquaPDA["AquaPDA client<br/>northbound interface-emulation protocol"]
   SUT["AqualinkD SUT<br/>foreground child process"]
-  Serial["Serial transport<br/>physical TTY or future PTY"]
+  Serial["Serial transport<br/>physical TTY or isolated PTY"]
   Physical[Physical AquaLink panel]
   Vendor["Jandy Power Center emulator<br/>Alwin32 Pwrcntr.exe"]
-  PanelEmulator["Future RS485 panel emulator<br/>stateful Python driver or capture replay"]
+  PanelEmulator["RS485 panel emulator<br/>stateful Python driver or capture replay"]
   Artifacts["Run artifacts<br/>logs, timeline, metrics, reports, captures"]
 
   Author --> Definitions --> CLI --> Runner
@@ -86,14 +86,32 @@ execution, and API state convergence.
 | Scenario runner | Case ordering, deadlines, pass/fail, cleanup policy | Raw subprocess plumbing |
 | Actions and state model | HTTP operations, stable state, heater enabled/active semantics | Suite selection |
 | Status/menu parsers | Converting AqualinkD log messages into typed observations | Equipment control |
-| RS485 panel emulator (planned) | PTY traffic, replay timing, stateful panel responses | AqualinkD northbound UI behavior |
+| RS485 panel emulator | PTY traffic, replay timing, stateful panel responses | AqualinkD northbound UI behavior |
 | Artifact writer | Provenance, logs, timelines, measurements, results | Deciding whether behavior is correct |
 
-The current implementation has the correct major boundaries, but
-`pda_scenario.py` still combines scenario coordination, live-panel cases,
-state interpretation, status parsing, restoration, and interface-emulator
-cases. The intended refactor extracts those responsibilities without changing
-the suite or command-line behavior.
+The PDA runtime follows these boundaries:
+
+```mermaid
+flowchart TB
+  Scenario["PdaScenarioRuntime<br/>composition and dispatch"]
+  Session["PdaRunSession<br/>API, initialization, snapshot,<br/>control, restoration, report"]
+  Exercises["PdaLiveExercises<br/>status, spa, devices, sleep"]
+  Services["Focused PDA services<br/>startup, status, sleep,<br/>programmer, restoration"]
+  Engine["Engine services<br/>actions, stability, lifecycle"]
+  Adapters["Typed adapters<br/>HTTP, logs, process, serial"]
+
+  Scenario --> Session
+  Scenario --> Exercises
+  Exercises --> Session
+  Session --> Services
+  Exercises --> Services
+  Services --> Engine --> Adapters
+```
+
+`PdaScenarioRuntime` contains only target dispatch, YAML keyword binding, and
+composition. Mutable run state belongs to `PdaRunSession`; live physical-panel
+behavior belongs to `PdaLiveExercises`; protocol and engine details remain in
+focused, independently tested services.
 
 ## Test definition model
 
@@ -102,7 +120,7 @@ concurrent process I/O, monotonic deadlines, and safe restoration need typed
 code and focused unit tests. Contributor-facing testcases should not require
 knowledge of those internals.
 
-The planned model has two levels:
+The implemented model has two levels:
 
 ```mermaid
 flowchart LR
@@ -129,11 +147,10 @@ otherwise be confused:
 | --- | --- | --- |
 | Jandy Power Center emulator | Southbound | Vendor Alwin32 `Pwrcntr.exe`; acts as the RS485 master panel |
 | AqualinkD interface emulator | Northbound | AquaPDA, AllButton, or OneTouch browser/WebSocket interface |
-| RS485 panel emulator | Southbound | Planned Python component for stateful behavior and capture-driven replay |
+| RS485 panel emulator | Southbound | Validator-owned Python component for stateful behavior and capture-driven replay |
 
-Existing names such as `--mode jandy-simulator`,
-`pda-live-simulator-menu-walk`, and `pda_simulator.py` are retained as public
-compatibility identifiers.
+The pre-refactor ambiguous `simulator` identifiers were removed; backward
+compatibility was intentionally not retained.
 
 ## Related harness designs
 
