@@ -5,7 +5,20 @@ AqualinkD system under test (SUT), observes its logs and resource use, drives
 its northbound APIs, and verifies behavior against either a physical panel or
 a controlled southbound test environment.
 
+## Implementation status
+
+- Physical-panel PDA suites, the AquaPDA WebSocket client, safe equipment
+  restoration, performance comparison, and YAML testcase execution are in use.
+- Jandy Power Center automation can select the model and COM port, establish a
+  serial-verified power cycle, and run the PDA suites under Wine.
+- Panel-free mode creates an isolated PTY and configuration, captures both
+  serial directions in JSONL and PCAPNG, and supports scripted frames plus a
+  minimal stateful AllButton driver. Capture replay and broader stateful panel
+  models remain planned.
+
 ## System context
+
+<!-- markdownlint-disable MD013 -->
 
 ```mermaid
 flowchart TB
@@ -22,7 +35,7 @@ flowchart TB
   Serial["Serial transport<br/>physical TTY or isolated PTY"]
   Physical[Physical AquaLink panel]
   Vendor["Jandy Power Center emulator<br/>Alwin32 Pwrcntr.exe"]
-  PanelEmulator["RS485 panel emulator<br/>stateful Python driver or capture replay"]
+  PanelEmulator["RS485 panel emulator<br/>scripted or stateful driver<br/>capture replay planned"]
   Artifacts["Run artifacts<br/>logs, timeline, metrics, reports, captures"]
 
   Author --> Definitions --> CLI --> Runner
@@ -40,6 +53,8 @@ flowchart TB
   Runner --> Artifacts
   Safety --> Artifacts
 ```
+
+<!-- markdownlint-enable MD013 -->
 
 Only one southbound environment is connected for a run. The AquaPDA client is
 not a power-panel replacement: it exercises AqualinkD's northbound PDA
@@ -79,6 +94,8 @@ execution, and API state convergence.
 
 ## Component boundaries
 
+<!-- markdownlint-disable MD013 -->
+
 | Component | Owns | Does not own |
 | --- | --- | --- |
 | CLI and suite catalog | User authorization, suite composition, configuration overrides | Protocol behavior |
@@ -86,10 +103,14 @@ execution, and API state convergence.
 | Scenario runner | Case ordering, deadlines, pass/fail, cleanup policy | Raw subprocess plumbing |
 | Actions and state model | HTTP operations, stable state, heater enabled/active semantics | Suite selection |
 | Status/menu parsers | Converting AqualinkD log messages into typed observations | Equipment control |
-| RS485 panel emulator | PTY traffic, replay timing, stateful panel responses | AqualinkD northbound UI behavior |
+| RS485 panel emulator | PTY traffic, scripted frames, stateful panel responses | AqualinkD northbound UI behavior and future capture replay |
 | Artifact writer | Provenance, logs, timelines, measurements, results | Deciding whether behavior is correct |
 
+<!-- markdownlint-enable MD013 -->
+
 The PDA runtime follows these boundaries:
+
+<!-- markdownlint-disable MD013 -->
 
 ```mermaid
 flowchart TB
@@ -107,6 +128,8 @@ flowchart TB
   Exercises --> Services
   Services --> Engine --> Adapters
 ```
+
+<!-- markdownlint-enable MD013 -->
 
 `PdaScenarioRuntime` contains only target dispatch, YAML keyword binding, and
 composition. Mutable run state belongs to `PdaRunSession`; live physical-panel
@@ -143,18 +166,22 @@ example and contributor workflow.
 The term *simulator* is not used alone because three different components can
 otherwise be confused:
 
+<!-- markdownlint-disable MD013 -->
+
 | Preferred term | Side of AqualinkD | Description |
 | --- | --- | --- |
 | Jandy Power Center emulator | Southbound | Vendor Alwin32 `Pwrcntr.exe`; acts as the RS485 master panel |
 | AqualinkD interface emulator | Northbound | AquaPDA, AllButton, or OneTouch browser/WebSocket interface |
-| RS485 panel emulator | Southbound | Validator-owned Python component for stateful behavior and capture-driven replay |
+| RS485 panel emulator | Southbound | Validator-owned Python component; scripted frames and a minimal AllButton driver are implemented, while capture replay and broader models are planned |
+
+<!-- markdownlint-enable MD013 -->
 
 The pre-refactor ambiguous `simulator` identifiers were removed; backward
 compatibility was intentionally not retained.
 
 ## Related harness designs
 
-The proposed separation follows useful patterns from established projects
+The implemented separation follows useful patterns from established projects
 without adopting their complete frameworks:
 
 - [Zephyr Twister](https://docs.zephyrproject.org/latest/develop/twister/index.html)

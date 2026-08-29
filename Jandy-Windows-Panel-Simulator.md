@@ -33,8 +33,9 @@ The public installer is a better dependency than an unofficial mirror, but no
 redistribution license is published with the download. Do not commit or
 redistribute the installer from the validator repository without permission.
 
-The upstream context is [AqualinkD discussion
-#539](https://github.com/aqualinkd/AqualinkD/discussions/539). A 2026 user report
+The upstream context is
+[AqualinkD discussion #539](https://github.com/aqualinkd/AqualinkD/discussions/539).
+A 2026 user report
 also confirms that the official download still installs and can expose the
 Touch interface: [Where can I find the Jandy Aqualink
 Simulator?](https://www.reddit.com/r/pools/comments/1t3x6ck/where_can_i_find_the_jandy_aqualink_simulator/).
@@ -80,11 +81,13 @@ red is power.
 A physical RS485 electrical layer is not required when both endpoints are
 software. The Jandy application needs a Windows COM port and AqualinkD needs a
 Linux TTY; a raw bidirectional byte stream can join them. The WSL/Wine setup
-below has completed PDA initialization against the `E260808 (PD 8 Combo)`
-model, reported panel revision `T.0.1`, and reached AqualinkD API status
-`Ready`. It has also subsequently experienced a Power Center communication error,
-so treat this as a useful development setup rather than a proven continuous
-test environment.
+below has passed `pda-power-center-full` against the
+`E260808 (PD 8 Combo)` model under Wine 9.0. That validation covered PDA
+initialization, nine-device Equipment Status reconciliation, commands during
+STATUS retries and resumed probing, and a nine-screen AquaPDA menu walk. The
+separate Spa heating, cooldown, and restoration suite also passed. Treat this
+as a functional development environment, not as a physical-panel performance
+baseline.
 
 Use raw transport. Do not use Telnet mode: Telnet negotiation and escaping can
 alter binary RS485 packet bytes.
@@ -106,7 +109,8 @@ another RS client.
 
 #### Install Wine and the Power Center emulator
 
-The Power Center emulator is a 32-bit Windows application. On Ubuntu 24.04 under WSL 2:
+The Power Center emulator is a 32-bit Windows application. On Ubuntu 24.04
+under WSL 2:
 
 ```bash
 sudo dpkg --add-architecture i386
@@ -121,12 +125,16 @@ used roughly 100 MB of memory, substantially less than a Windows VM.
 Download the official installer directly from Jandy/Fluidra. This URL is the
 **AquaLink RS Simulator** download linked from the Jandy product page:
 
+<!-- markdownlint-disable MD013 -->
+
 ```bash
 mkdir -p ~/Downloads
 curl -L --retry 5 --retry-all-errors \
   'https://cdn.fluidrausa.com/-/media/zodiac/global/downloads/simulators/aqualink_rs_simulator.exe?rev=fa797e40b7fc4259a78c4b7de78d9233%3Fforce%3D1' \
   -o ~/Downloads/AquaLink_RS_Simulator.EXE
 ```
+
+<!-- markdownlint-enable MD013 -->
 
 Create a dedicated 32-bit Wine prefix and run the installer silently inside
 that prefix:
@@ -250,7 +258,10 @@ power_center:
   port: COM3
 ```
 
-With `Pwrcntr.exe` and `socat` already running, execute a Power Center suite:
+##### Automated validator workflow
+
+With `Pwrcntr.exe` and `socat` already running, execute a Power Center suite.
+Do not start a separate AqualinkD process; the validator must supervise it:
 
 ```bash
 sudo ~/git/aqualinkd-validator/.venv/bin/aqualinkd-validator run \
@@ -271,6 +282,8 @@ state. Setup fails before AqualinkD starts if the Power Center window is absent,
 a menu choice is invalid, or traffic does not confirm power-on.
 
 The following manual menu procedure remains useful for recovery and diagnosis.
+It is an alternative to helper-controlled startup, not an additional step in
+an automated validator run.
 
 In Power Center, select:
 
@@ -317,9 +330,9 @@ AqualinkD and `socat` hold their respective endpoints.
 
 #### Known WSL/Wine limitations
 
-- The tested session completed initialization and reached `Ready`, but later
-  displayed a Power Center communication error. The cause has not yet been
-  isolated.
+- Power Center does not generate the physical panel's periodic natural PDA
+  wake. The Power Center sleep suite therefore validates command-driven STATUS
+  retry and resumed-probe transitions rather than the natural wake duty cycle.
 - PTY allocation is dynamic. Re-resolve both paths and update COM3 and the
   AqualinkD configuration after restarting `socat`.
 - PTYs do not implement FTDI low-latency ioctls. AqualinkD logs a harmless
@@ -364,9 +377,10 @@ use an authenticated tunnel across untrusted networks.
 
 ### Alternative: Windows VM on the Linux AqualinkD host
 
-When the Jandy Power Center emulator runs in a QEMU/KVM Windows VM on the same Linux host,
-give the VM an emulated serial port backed by a host pseudo-terminal. Windows
-sees a normal COM port, so no third-party Windows virtual-COM driver is needed.
+When the Jandy Power Center emulator runs in a QEMU/KVM Windows VM on the same
+Linux host, give the VM an emulated serial port backed by a host
+pseudo-terminal. Windows sees a normal COM port, so no third-party Windows
+virtual-COM driver is needed.
 
 For a libvirt VM, add a serial device while the VM is shut down. The relevant
 domain XML is:
@@ -405,8 +419,9 @@ socket. Its [character-device
 documentation](https://www.qemu.org/docs/master/system/invocation.html#hxtool-5)
 documents two-way socket backends and the `nodelay` option.
 
-## Startup and validation
+## Manual startup and validation
 
+Use this procedure only for diagnosis without validator process supervision.
 Start components in this order so every receiving endpoint exists before the
 Power Center emulator begins polling:
 
@@ -415,7 +430,6 @@ Power Center emulator begins polling:
 3. Jandy Power Center emulator, with emulated power still off.
 4. AqualinkD in the foreground.
 5. Switch on the simulated panel so AqualinkD sees its first probe.
-6. Validator scenario.
 
 Example foreground AqualinkD invocation:
 
@@ -432,20 +446,40 @@ Confirm that:
 - one simple HTTP action produces the expected serial and status changes.
 
 Run this minimal functional probe before using the setup for programming or
-PDA timing tests.
+PDA timing tests. Stop the manually started AqualinkD process before invoking
+the validator. The automated workflow instead configures and power-cycles
+Power Center first, verifies serial traffic, and then starts its supervised
+AqualinkD child.
 
-## Validator provenance requirements
+## Recorded and recommended provenance
 
-Every run should record:
+An automated Power Center run currently records:
 
-- Jandy package hash and displayed panel model/revision;
-- Windows version and whether it is physical or virtual;
+- validator version and AqualinkD binary identity and hash;
+- source revision, configuration fingerprint, host, and selected serial path;
+- requested Power Center model and COM port;
+- helper path and SHA-256, Wine version, and every helper command result and
+  duration; and
+- serial-observed initial and final Power Center state.
+
+`power-center.json` contains the helper-specific evidence, while the run
+manifest contains the SUT and environment identity. Preserve both with the
+ordinary logs and scenario artifacts.
+
+For repeatable comparisons, also record externally managed details that the
+validator cannot currently discover:
+
+- Jandy installer/package hash and displayed panel model/revision;
+- Wine version or Windows version and whether Windows is physical or virtual;
 - transport type: physical RS485, direct VM PTY, or TCP-backed virtual COM;
 - virtual serial, hypervisor, bridge, and adapter versions;
 - configured serial settings;
 - whether TCP crossed a host, VM-only, or external network;
-- monotonic packet and scenario timestamps; and
 - observed disconnects, buffering, or reconnects.
+
+Add those details to the run notes until the site profile and manifest provide
+explicit fields for them. Power Center mode does not yet produce packet-level
+serial PCAPNG; its monotonic timeline covers process and scenario events.
 
 Virtual serial transport can change buffering and byte timing. Treat functional
 results as valid once the topology is proven, but do not treat timing results as
