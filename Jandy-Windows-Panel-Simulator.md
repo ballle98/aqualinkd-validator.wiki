@@ -12,7 +12,7 @@ hardware. It is reportedly slow, and some behavior such as light modes is
 incomplete. Timing-sensitive results, especially PDA results, must record
 whether the transport was physical or virtual.
 
-## Obtain and install the Power Center emulator
+## Obtain the Power Center emulator
 
 1. Open Jandy's [AquaLink OneTouch product
    page](https://www.jandy.com/en/products/pool-automation/user-interfaces/aqualink-onetouch).
@@ -20,11 +20,14 @@ whether the transport was physical or virtual.
    published product name. The download is a
    Windows executable named `AquaLink_RS_Simulator.EXE`, currently listed as
    7.51 MB.
-3. Run the installer on a Windows computer or Windows VM and follow its setup
-   wizard.
-4. Download only from Jandy/Fluidra. Check the downloaded file with Windows
-   Security before running it. Jandy does not publish a current Windows support
-   matrix for this legacy package.
+3. Download only from Jandy/Fluidra. Jandy does not publish a current Windows
+   support matrix for this legacy package.
+
+The installer can run directly under Wine. A Windows computer or VM is not
+required, and the package does not need to be installed on Windows and copied
+into Linux. The tested Wine procedure is below. It preserves the installer's
+font installation and registration of the FarPoint button control required by
+the applications.
 
 The public installer is a better dependency than an unofficial mirror, but no
 redistribution license is published with the download. Do not commit or
@@ -101,7 +104,7 @@ use `Pwrcntr.exe`, which simulates the RS master power center. Do not use
 `PDA.exe` as the panel: that program simulates an AquaPalm handheld and is
 another RS client.
 
-#### Install Wine and copy the Power Center emulator
+#### Install Wine and the Power Center emulator
 
 The Power Center emulator is a 32-bit Windows application. On Ubuntu 24.04 under WSL 2:
 
@@ -115,33 +118,45 @@ Installing Wine's 32-bit dependencies used approximately 1.85 GB in the tested
 Ubuntu environment. The running Power Center emulator, Wine helpers, and `socat`
 used roughly 100 MB of memory, substantially less than a Windows VM.
 
-Install the official Jandy package on Windows, then copy the complete
-`C:\Program Files (x86)\Alwin32` directory into WSL. Keep all DLL, OCX, button,
-and executable files together. For example:
+Download the official installer directly from Jandy/Fluidra. This URL is the
+**AquaLink RS Simulator** download linked from the Jandy product page:
 
 ```bash
-mkdir -p ~/.local/share/aqualink-simulator
-cp -a "/mnt/c/Program Files (x86)/Alwin32" \
-  ~/.local/share/aqualink-simulator/
+mkdir -p ~/Downloads
+curl -L --retry 5 --retry-all-errors \
+  'https://cdn.fluidrausa.com/-/media/zodiac/global/downloads/simulators/aqualink_rs_simulator.exe?rev=fa797e40b7fc4259a78c4b7de78d9233%3Fforce%3D1' \
+  -o ~/Downloads/AquaLink_RS_Simulator.EXE
 ```
 
-If the Power Center emulator is installed on another Windows computer, copy the same
-directory with SMB, `scp`, or another private file-transfer method. Do not add
-these files to the validator repository; the package has no published
-redistribution license.
-
-Create a dedicated 32-bit Wine prefix and register the FarPoint button control
-used by the applications:
+Create a dedicated 32-bit Wine prefix and run the installer silently inside
+that prefix:
 
 ```bash
 WINEARCH=win32 WINEPREFIX="$HOME/.wine-aqualink" wineboot -u
-cd ~/.local/share/aqualink-simulator/Alwin32
-WINEPREFIX="$HOME/.wine-aqualink" wine regsvr32 ./btn32a20.ocx
+WINEPREFIX="$HOME/.wine-aqualink" \
+  wine ~/Downloads/AquaLink_RS_Simulator.EXE /s
 ```
+
+The tested installer places `Pwrcntr.exe` and its supporting files in:
+
+```text
+~/.wine-aqualink/drive_c/Program Files/Alwin32/
+```
+
+The `/s` installation registers `btn32a20.ocx` automatically. This is preferable
+to treating the installer as an archive because merely extracting its files
+would omit that registration. Do not add the installer or installed files to
+the validator repository; the package has no published redistribution license.
 
 Routine first-run Wine OLE/RPC diagnostics can appear even when Power Center
 starts successfully. A missing-class dialog from the application generally
-means `btn32a20.ocx` was not registered in this same Wine prefix.
+means the installation or OCX registration did not complete in this same Wine
+prefix. It can be repaired manually with:
+
+```bash
+WINEPREFIX="$HOME/.wine-aqualink" wine regsvr32 \
+  "$HOME/.wine-aqualink/drive_c/Program Files/Alwin32/btn32a20.ocx"
+```
 
 #### Create the local virtual RS485 cable
 
@@ -205,7 +220,7 @@ Start Power Center. The `NO_SLEEP_DELAYS` argument is used by the installed
 Windows shortcut:
 
 ```bash
-cd ~/.local/share/aqualink-simulator/Alwin32
+cd "$HOME/.wine-aqualink/drive_c/Program Files/Alwin32"
 WINEPREFIX="$HOME/.wine-aqualink" wine ./Pwrcntr.exe NO_SLEEP_DELAYS
 ```
 
