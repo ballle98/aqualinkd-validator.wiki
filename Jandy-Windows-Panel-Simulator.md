@@ -209,6 +209,54 @@ cd ~/.local/share/aqualink-simulator/Alwin32
 WINEPREFIX="$HOME/.wine-aqualink" wine ./Pwrcntr.exe NO_SLEEP_DELAYS
 ```
 
+#### Automate model, COM port, and panel power
+
+The validator repository includes an open-source 32-bit Win32 helper that
+controls the standard `Pwrcntr.exe` menus by their displayed text. It does not
+call Jandy DLLs, use screen coordinates, or require AutoHotkey. Tagged
+validator releases publish the executable and its SHA-256 checksum; contributors
+can instead build it with MinGW:
+
+```bash
+sudo apt-get install gcc-mingw-w64-i686
+make -C ~/git/aqualinkd-validator/contrib/power-center-helper package
+cd ~/git/aqualinkd-validator/contrib/power-center-helper/build
+sha256sum --check pwrcntr-control.exe.sha256
+```
+
+Add the automation profile to `aqualinkd-validator.yaml`:
+
+```yaml
+schema: 1
+power_center:
+  helper: ~/git/aqualinkd-validator/contrib/power-center-helper/build/pwrcntr-control.exe
+  wine_prefix: ~/.wine-aqualink
+  model: "E260808 (PD 8 Combo)"
+  port: COM3
+```
+
+With `Pwrcntr.exe` and `socat` already running, execute a Power Center suite:
+
+```bash
+sudo ~/git/aqualinkd-validator/.venv/bin/aqualinkd-validator run \
+  --mode jandy-power-center \
+  --panel-read-write \
+  --aqualinkd ~/git/AqualinkD/release/aqualinkd-amd64 \
+  --config /tmp/aqualinkd-wsl.conf \
+  --site-config /tmp/aqualinkd-validator.yaml \
+  pda-power-center-full
+```
+
+Before every serialized member, the validator selects the requested model and
+port, observes the AqualinkD-side TTY, establishes a verified off-to-on power
+cycle, and then starts AqualinkD. When the validator runs as root, it executes
+Wine as the owner of the configured prefix. `power-center.json` records the
+helper checksum, Wine version, commands, diagnostics, and serial-observed power
+state. Setup fails before AqualinkD starts if the Power Center window is absent,
+a menu choice is invalid, or traffic does not confirm power-on.
+
+The following manual menu procedure remains useful for recovery and diagnosis.
+
 In Power Center, select:
 
 1. **Model -> E260808 (PD 8 Combo)**
