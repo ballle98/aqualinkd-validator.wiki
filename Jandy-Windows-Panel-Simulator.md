@@ -23,11 +23,11 @@ whether the transport was physical or virtual.
 3. Download only from Jandy/Fluidra. Jandy does not publish a current Windows
    support matrix for this legacy package.
 
-The installer can run directly under Wine. A Windows computer or VM is not
-required, and the package does not need to be installed on Windows and copied
-into Linux. The tested Wine procedure is below. It preserves the installer's
-font installation and registration of the FarPoint button control required by
-the applications.
+The installer can run directly under Wine on the tested x86-64 Ubuntu host. A
+Windows computer or VM is not required for that Linux topology, and the package
+does not need to be installed on Windows and copied into Linux. The tested Wine
+procedure is below. It preserves the installer's font installation and
+registration of the FarPoint button control required by the applications.
 
 The public installer is a better dependency than an unofficial mirror, but no
 redistribution license is published with the download. Do not commit or
@@ -341,6 +341,55 @@ AqualinkD and `socat` hold their respective endpoints.
   `WINEDEBUG=+comm`. They are extremely verbose.
 - Functional testing is useful, but timing measurements over Wine and PTYs are
   not equivalent to measurements on a physical RS485 bus.
+
+### macOS development hosts
+
+macOS has no direct equivalent of WSL. The closest match to the tested setup is
+to keep the entire Linux topology together in an x86-64 Ubuntu virtual machine:
+
+```text
+macOS
+  -> x86-64 Ubuntu VM
+       -> Pwrcntr.exe under Wine -> COM3 -> PTY
+       -> socat PTY bridge
+       -> AqualinkD and aqualinkd-validator -> PTY
+```
+
+This topology is expected to preserve the Linux paths, Wine COM mapping, and
+validator behavior described above, but it has not yet passed the validator
+suites and is not a supported or timing-reference environment. The guest needs
+a graphical session for the visible Power Center window. Keep Wine, both PTY
+endpoints, AqualinkD, and the validator inside the same guest; splitting them
+between macOS and the VM introduces a second serial transport that the tested
+procedure does not cover.
+
+On an Intel Mac, use an x86-64 Ubuntu guest and follow the WSL procedure inside
+the guest, omitting only the WSL-specific host and networking details. On an
+Apple Silicon Mac, an x86-64 Ubuntu guest requires CPU emulation rather than
+ordinary ARM virtualization. An ARM64 Ubuntu guest combined with Intel binary
+translation and Wine is a materially different stack and has not been tested.
+
+Wine is also available directly on macOS, and Homebrew packages `socat` and the
+MinGW cross-compiler. Native Wine is not yet an equivalent documented path,
+however:
+
+- Current Wine uses the new WoW64 architecture for 32-bit Windows applications.
+  Do not copy the tested `WINEARCH=win32` prefix command to macOS; pure 32-bit
+  prefixes are deprecated and unsupported in the new mode. See the
+  [Wine 11.0 release
+  notes](https://list.winehq.org/hyperkitty/list/wine-announce%40list.winehq.org/2026/1/).
+- The installer, FarPoint OCX registration, visible Power Center window,
+  `pwrcntr-control.exe`, and a Wine COM mapping to a macOS PTY have not been
+  validated together.
+- AqualinkD still has Linux-specific build and runtime dependencies, so running
+  Power Center under native macOS Wine does not provide the same single-host
+  environment.
+
+Before promoting either Mac topology from experimental to tested, verify the
+installer and OCX registration, helper menu control, bidirectional COM-to-PTY
+traffic, serial-verified power cycling, and `pda-power-center-full`. Record the
+Mac CPU architecture, macOS and Wine versions, VM or translation layer, and
+whether the transport is virtual or physical with the resulting artifacts.
 
 ### Serial port to raw TCP
 
