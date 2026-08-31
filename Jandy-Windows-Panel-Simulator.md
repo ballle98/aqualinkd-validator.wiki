@@ -299,6 +299,16 @@ diagnostics, and serial-observed power state. Setup fails before AqualinkD
 starts if the Power Center window is absent, a menu choice is invalid, or
 traffic does not confirm power-on.
 
+The AquaPDA menu target performs a bounded, read-only structural traversal; it
+does not select every configurable value. The tested `Pwrcntr.exe` reports its
+firmware-screen interface as **AquaPalm**, including when the PDA-16 Power
+Center model is selected. Its nine-screen menu tree does not contain the newer
+PDA `SYSTEM SETUP / FREEZE PROTECT` path, so the validator records those checks
+as an explicit AquaPalm coverage limitation and does not claim that the Freeze
+Protect setpoint was observed. Against a reported PDA interface, the same test
+requires `SYSTEM SETUP`, the `FREEZE PROTECT` screen, and a parseable displayed
+setpoint. Use the physical-panel target to cover those newer PDA-only menus.
+
 The following manual menu procedure remains useful for recovery and diagnosis.
 It is an alternative to helper-controlled startup, not an additional step in
 an automated validator run.
