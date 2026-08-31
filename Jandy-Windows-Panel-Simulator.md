@@ -232,6 +232,17 @@ cd "$HOME/.wine-aqualink/drive_c/Program Files/Alwin32"
 WINEPREFIX="$HOME/.wine-aqualink" wine ./Pwrcntr.exe NO_SLEEP_DELAYS
 ```
 
+For the Freeze Protect suite, also start Jandy's Power Center I/O simulator
+from the same directory and Wine prefix:
+
+```bash
+WINEPREFIX="$HOME/.wine-aqualink" wine ./Simio.exe
+```
+
+`Pwrcntr.exe` supplies the RS485 power-center conversation. `Simio.exe`
+supplies environmental inputs such as Air, Water, and Solar temperature; it
+does not replace `Pwrcntr.exe`.
+
 #### Automate model, COM port, and panel power
 
 The validator repository includes an open-source 32-bit Win32 helper that
@@ -260,8 +271,10 @@ power_center:
 
 ##### Automated validator workflow
 
-With `Pwrcntr.exe` and `socat` already running, execute a Power Center suite.
-Do not start a separate AqualinkD process; the validator must supervise it:
+With `Pwrcntr.exe`, `Simio.exe`, and `socat` already running, execute a Power
+Center suite. `Simio.exe` is required by `pda-power-center-freeze` and the
+composite `pda-power-center-full`. Do not start a separate AqualinkD process;
+the validator must supervise it:
 
 ```bash
 sudo ~/git/aqualinkd-validator/.venv/bin/aqualinkd-validator run \
@@ -276,12 +289,15 @@ sudo ~/git/aqualinkd-validator/.venv/bin/aqualinkd-validator run \
 Before every serialized member, the validator selects the requested model and
 port, observes the AqualinkD-side TTY, establishes a verified off-to-on power
 cycle, and then starts AqualinkD. The service member drives and verifies Auto,
-Service, and Time-Out modes and always restores Auto during cleanup. When the
-validator runs as root, it executes Wine as the owner of the configured prefix.
-`power-center.json` records the helper checksum, Wine version, every setup and
-mode command, diagnostics, and serial-observed power state. Setup fails before
-AqualinkD starts if the Power Center window is absent, a menu choice is invalid,
-or traffic does not confirm power-on.
+Service, and Time-Out modes and always restores Auto during cleanup. The Freeze
+Protect member drives Air from 80°F to 34°F, verifies active Freeze Protect,
+restores 80°F, and verifies the panel's delayed release. Its unconditional
+cleanup also restores Air to 80°F. When the validator runs as root, it executes
+Wine as the owner of the configured prefix. `power-center.json` records the
+helper checksum, Wine version, every setup, mode, and temperature command,
+diagnostics, and serial-observed power state. Setup fails before AqualinkD
+starts if the Power Center window is absent, a menu choice is invalid, or
+traffic does not confirm power-on.
 
 The following manual menu procedure remains useful for recovery and diagnosis.
 It is an alternative to helper-controlled startup, not an additional step in
