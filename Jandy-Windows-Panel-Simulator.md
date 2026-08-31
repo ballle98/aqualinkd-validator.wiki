@@ -82,12 +82,12 @@ A physical RS485 electrical layer is not required when both endpoints are
 software. The Jandy application needs a Windows COM port and AqualinkD needs a
 Linux TTY; a raw bidirectional byte stream can join them. The WSL/Wine setup
 below has passed `pda-power-center-full` against the
-`E260808 (PD 8 Combo)` model under Wine 9.0. That validation covered PDA
-initialization, nine-device Equipment Status reconciliation, commands during
-STATUS retries and resumed probing, and a nine-screen AquaPDA menu walk. The
-separate Spa heating, cooldown, and restoration suite also passed. Treat this
-as a functional development environment, not as a physical-panel performance
-baseline.
+`E260808 (PD 8 Combo)` model under Wine 9.0. The awake and service suites also
+passed against `B29231 (16 Combo)`, including Filter Pump, Aux 1-7, Aux B1-8,
+a 17-device Equipment Status reconciliation, and Auto/Service/Time-Out mode
+detection. The separate Spa heating, cooldown, and restoration suite also
+passed. Treat this as a functional development environment, not as a
+physical-panel performance baseline.
 
 Use raw transport. Do not use Telnet mode: Telnet negotiation and escaping can
 alter binary RS485 packet bytes.
@@ -275,11 +275,13 @@ sudo ~/git/aqualinkd-validator/.venv/bin/aqualinkd-validator run \
 
 Before every serialized member, the validator selects the requested model and
 port, observes the AqualinkD-side TTY, establishes a verified off-to-on power
-cycle, and then starts AqualinkD. When the validator runs as root, it executes
-Wine as the owner of the configured prefix. `power-center.json` records the
-helper checksum, Wine version, commands, diagnostics, and serial-observed power
-state. Setup fails before AqualinkD starts if the Power Center window is absent,
-a menu choice is invalid, or traffic does not confirm power-on.
+cycle, and then starts AqualinkD. The service member drives and verifies Auto,
+Service, and Time-Out modes and always restores Auto during cleanup. When the
+validator runs as root, it executes Wine as the owner of the configured prefix.
+`power-center.json` records the helper checksum, Wine version, every setup and
+mode command, diagnostics, and serial-observed power state. Setup fails before
+AqualinkD starts if the Power Center window is absent, a menu choice is invalid,
+or traffic does not confirm power-on.
 
 The following manual menu procedure remains useful for recovery and diagnosis.
 It is an alternative to helper-controlled startup, not an additional step in
