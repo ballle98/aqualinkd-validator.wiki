@@ -115,7 +115,7 @@ under WSL 2:
 ```bash
 sudo dpkg --add-architecture i386
 sudo apt-get update
-sudo apt-get install wine wine32:i386 wine64 socat
+sudo apt-get install wine wine32:i386 wine64 socat xvfb xauth
 ```
 
 Installing Wine's 32-bit dependencies used approximately 1.85 GB in the tested
@@ -215,7 +215,7 @@ device_id=0x60
 AqualinkD was auto-configuring, then stopped before AqualinkD claimed the PDA
 address. The fixed ID lets AqualinkD acknowledge the first `0x60` probe.
 
-#### Start Power Center and AqualinkD
+#### Build AqualinkD
 
 Build the native WSL binary:
 
@@ -224,16 +224,17 @@ cd ~/git/AqualinkD
 make -j"$(nproc)" amd64
 ```
 
-Start Power Center. The `NO_SLEEP_DELAYS` argument is used by the installed
-Windows shortcut:
+The validator starts Power Center and Simio itself. For manual diagnosis, the
+`NO_SLEEP_DELAYS` argument used by the installed Windows shortcut can be passed
+directly:
 
 ```bash
 cd "$HOME/.wine-aqualink/drive_c/Program Files/Alwin32"
 WINEPREFIX="$HOME/.wine-aqualink" wine ./Pwrcntr.exe NO_SLEEP_DELAYS
 ```
 
-For the Freeze Protect suite, also start Jandy's Power Center I/O simulator
-from the same directory and Wine prefix:
+Start Jandy's Power Center I/O simulator manually only when diagnosing the
+visible applications outside a managed validator run:
 
 ```bash
 WINEPREFIX="$HOME/.wine-aqualink" wine ./Simio.exe
@@ -267,14 +268,17 @@ power_center:
   wine_prefix: ~/.wine-aqualink
   model: "E260808 (PD 8 Combo)"
   port: COM3
+  startup_timeout: 30s
 ```
+
+The executable paths default to `Pwrcntr.exe` and `Simio.exe` in the standard
+Alwin32 installation directory under `wine_prefix`. A nonstandard installation
+can set `power_center_executable` and `simio_executable` explicitly.
 
 ##### Automated validator workflow
 
-With `Pwrcntr.exe`, `Simio.exe`, and `socat` already running, execute a Power
-Center suite. `Simio.exe` is required by `pda-power-center-freeze` and the
-composite `pda-power-center-full`. Do not start a separate AqualinkD process;
-the validator must supervise it:
+With `socat` running, execute a Power Center suite. Do not start `Pwrcntr.exe`,
+`Simio.exe`, or a separate AqualinkD process; the validator supervises them:
 
 ```bash
 sudo ~/git/aqualinkd-validator/.venv/bin/aqualinkd-validator run \
@@ -285,6 +289,38 @@ sudo ~/git/aqualinkd-validator/.venv/bin/aqualinkd-validator run \
   --site-config /tmp/aqualinkd-validator.yaml \
   pda-power-center-full
 ```
+
+The default managed session launches `Pwrcntr.exe` and `Simio.exe` on a fresh
+Xvfb display. The applications remain visible to the native Win32 helper but
+cannot take focus or receive keyboard and mouse input from the regular desktop.
+On WSLg, `/tmp/.X11-unix` can be a read-only mount without the sticky bit Xvfb
+requires. The validator detects that topology and uses an isolated loopback TCP
+display protected by a per-run MIT-MAGIC-COOKIE instead.
+
+To watch the automation for debugging, place the managed windows on the current
+desktop:
+
+```bash
+sudo --preserve-env=DISPLAY,XAUTHORITY \
+  ~/git/aqualinkd-validator/.venv/bin/aqualinkd-validator run \
+  --mode jandy-power-center \
+  --power-center-display desktop \
+  --panel-read-write \
+  --aqualinkd ~/git/AqualinkD/release/aqualinkd-amd64 \
+  --config /tmp/aqualinkd-wsl.conf \
+  --site-config /tmp/aqualinkd-validator.yaml \
+  pda-power-center-full
+```
+
+Use `--external-power-center` to attach to manually started emulator windows.
+This compatibility mode does not provide managed display isolation or process
+cleanup.
+
+Each managed run locks its Wine prefix and allocates its own display. Concurrent
+PDA and RS runs therefore require separate Wine prefixes, COM/PTY pairs,
+AqualinkD configurations, HTTP ports, and site profiles. Attempting to reuse a
+Wine prefix fails immediately so one helper cannot attach to another run's
+emulator.
 
 Before every serialized member, the validator selects the requested model and
 port, observes the AqualinkD-side TTY, establishes a verified off-to-on power
