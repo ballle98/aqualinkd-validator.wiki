@@ -81,13 +81,12 @@ red is power.
 A physical RS485 electrical layer is not required when both endpoints are
 software. The Jandy application needs a Windows COM port and AqualinkD needs a
 Linux TTY; a raw bidirectional byte stream can join them. The WSL/Wine setup
-below has passed `pda-power-center-full` against the
-`E260808 (PD 8 Combo)` model under Wine 9.0. The awake and service suites also
-passed against `B29231 (16 Combo)`, including Filter Pump, Aux 1-7, Aux B1-8,
-a 17-device Equipment Status reconciliation, and Auto/Service/Time-Out mode
-detection. The separate Spa heating, cooldown, and restoration suite also
-passed. Treat this as a functional development environment, not as a
-physical-panel performance baseline.
+uses `B29231 (16 Combo)` as the common PDA and RS validation model under Wine
+9.0. Forced PDA mode has passed Filter Pump and heater programming through its
+AquaPalm interface. RS mode has passed Filter Pump, Aux 1-7, and Aux B1-8.
+Freeze Protect activation and restoration also pass in forced PDA mode. Treat
+this as a functional development environment, not as a physical-panel
+performance baseline.
 
 Use raw transport. Do not use Telnet mode: Telnet negotiation and escaping can
 alter binary RS485 packet bytes.
@@ -192,11 +191,16 @@ nested mapping.
 For example, if `/tmp/jandy-panel` resolves to `/dev/pts/6`:
 
 ```bash
-unlink ~/.wine-aqualink/dosdevices/com3 2>/dev/null || true
-ln -s /dev/pts/6 ~/.wine-aqualink/dosdevices/com3
 WINEPREFIX="$HOME/.wine-aqualink" wine reg add \
   'HKLM\Software\Wine\Ports' /v COM3 /d /dev/pts/6 /f
+unlink ~/.wine-aqualink/dosdevices/com3 2>/dev/null || true
+ln -s /dev/pts/6 ~/.wine-aqualink/dosdevices/com3
 ```
+
+Keep this order. Updating the Wine registry after replacing the DOS-device
+link produced a silent COM3 endpoint in testing. The validator workspace
+helper updates the registry first and restores the previous registry and link
+targets during cleanup.
 
 Use the second resolved path directly in the temporary AqualinkD configuration.
 Following a user-owned `/tmp` symlink from a root AqualinkD process can be
@@ -206,11 +210,14 @@ rejected by Linux protected-symlink handling. For example:
 listen_address=http://127.0.0.1:8081
 serial_port=/dev/pts/12
 web_directory=/home/USER/git/AqualinkD/web/
-panel_type=PD-8 Combo
+panel_type=PD-16 Combo
 device_id=0x60
+sync_panel_time=no
 ```
 
-`device_id=0x60` is important with the tested PDA panel model. With
+`device_id=0x60` is important when forcing B29231 into its PDA/AquaPalm path.
+Disable panel-time synchronization because AquaPalm does not expose the full
+PDA clock-setting menu. With
 `device_id=0xFF`, Power Center completed one startup probe sweep while
 AqualinkD was auto-configuring, then stopped before AqualinkD claimed the PDA
 address. The fixed ID lets AqualinkD acknowledge the first `0x60` probe.
@@ -266,7 +273,7 @@ schema: 1
 power_center:
   helper: ~/git/aqualinkd-validator/contrib/power-center-helper/build/pwrcntr-control.exe
   wine_prefix: ~/.wine-aqualink
-  model: "E260808 (PD 8 Combo)"
+  model: "B29231 (16 Combo)"
   port: COM3
   startup_timeout: 30s
 ```
@@ -274,6 +281,80 @@ power_center:
 The executable paths default to `Pwrcntr.exe` and `Simio.exe` in the standard
 Alwin32 installation directory under `wine_prefix`. A nonstandard installation
 can set `power_center_executable` and `simio_executable` explicitly.
+
+#### Power Center models and protocols
+
+The tested Alwin32 package exposes 15 Power Center models. A complete
+`rs485mon -p -1 -a` poll-cycle capture was run against every model on
+2026-09-19. All models reported panel revision `T.0.1`.
+
+| Power Center menu model | Reported panel type | Protocol result |
+| --- | --- | --- |
+| `B29221 (8 Combo)` | `RS-8 Combo` | Full RS |
+| `B29222 (6 Combo)` | `RS-6 Combo` | Full RS |
+| `B29223 (4 Combo)` | `RS-4 Combo` | Full RS |
+| `B29224 (8 Only)` | `RS-8 Only` | Full RS |
+| `B29225 (6 Only)` | `RS-6 Only` | Full RS |
+| `B29226 (4 Only)` | `RS-4 Only` | Full RS |
+| `B29227 (Dual Equ 2/6)` | `RS-2/6 Dual` | Full RS |
+| `B29230 (12 Combo)` | `RS-12 Combo` | Full RS |
+| `B29231 (16 Combo)` | `RS-16 Combo` | Full RS |
+| `B29232 (12 Only)` | `RS-12 Only` | Full RS |
+| `B29233 (16 Only)` | `RS-16 Only` | Full RS |
+| `B29234 (Dual Equ 2/10)` | `RS-2/10 Dual` | Full RS |
+| `B29235 (Dual Equ 2/14)` | `RS-2/14 Dual` | Full RS |
+| `E260808 (PD 8 Combo)` | `PD-8 Combo` | PDA/AquaPalm only |
+| `E260809 (PD 8 Only)` | `PD-8 Only` | PDA/AquaPalm only |
+
+Every B292xx model polled the AllButton, RSSA, OneTouch, and AquaLink Touch
+address ranges. With unused addresses, `rs485mon` recommended an AllButton ID,
+`rssa_device_id=0x48`, `extended_device_id=0x30`, and
+`enable_iaqualink=yes`. `B29231 (16 Combo)` is the most capable general RS
+validation target because it exposes the largest Combo circuit set. A known
+working configuration is:
+
+```ini
+panel_type=RS-16 Combo
+device_id=0x0b
+rssa_device_id=0x48
+extended_device_id=0x30
+enable_iaqualink=yes
+```
+
+These protocols are complementary and operate concurrently. AllButton remains
+the required primary protocol, RSSA accelerates heater setpoints and RS-16
+status, and AquaLink Touch supplies extended functions. The validator's RS
+Power Center suites use this recommended profile by default. Pass
+`--rs-protocol-profile allbutton` when intentionally isolating the AllButton
+path.
+
+`B29231 (16 Combo)` also polls PDA address `0x60`. The validator therefore uses
+it as the default for both protocol families: PDA targets force
+`panel_type=PD-16 Combo`, `device_id=0x60`, disable the RS-only protocol IDs,
+and set `sync_panel_time=no`; RS targets apply the full multi-protocol settings
+above. In PDA mode the emulated handheld identifies itself as AquaPalm and has
+the reduced AquaPalm menu tree described below.
+
+The E26080x models only recommended PDA `device_id=0x60` and expose the same
+reduced AquaPalm menus. Keep `E260808 (PD 8 Combo)` as an explicit option for a
+test that specifically needs Pwrcntr's PDA-only power-center model. The
+validator automatically changes the forced identity to `PD-8 Combo`; the model
+does not add menu coverage.
+
+The B29231 PDA fast suite passes. A complete PDA composite currently exposes
+three interoperability failures while still restoring equipment safely:
+
+- Aux 2 and Aux 3 did not remain enabled after the 17-control Equipment Status
+  setup settled;
+- a command issued after one sleep/probe transition could not find the
+  `EQUIPMENT ON/OFF` menu; and
+- switching B29231 to Service mode left AqualinkD's PDA status at `Ready`.
+
+These remain test failures rather than declared AquaPalm limitations because
+the operations are expected to work and may identify AqualinkD defects. The
+AquaPalm clock-setting and `SYSTEM SETUP / FREEZE PROTECT` menu omissions are
+different: those menu capabilities are not implemented by this emulator and
+are recorded as not applicable.
 
 ##### Automated validator workflow
 
@@ -337,8 +418,8 @@ traffic does not confirm power-on.
 
 The AquaPDA menu target performs a bounded, read-only structural traversal; it
 does not select every configurable value. The tested `Pwrcntr.exe` reports its
-firmware-screen interface as **AquaPalm**, including when the PDA-16 Power
-Center model is selected. Its nine-screen menu tree does not contain the newer
+firmware-screen interface as **AquaPalm** when B29231 is forced into PDA-16
+mode. Its nine-screen menu tree does not contain the newer
 PDA `SYSTEM SETUP / FREEZE PROTECT` path, so the validator records those checks
 as an explicit AquaPalm coverage limitation and does not claim that the Freeze
 Protect setpoint was observed. Against a reported PDA interface, the same test
@@ -351,7 +432,7 @@ an automated validator run.
 
 In Power Center, select:
 
-1. **Model -> E260808 (PD 8 Combo)**
+1. **Model -> B29231 (16 Combo)**
 2. **Comm Port -> COM3**
 3. **Switch Power**
 
@@ -377,7 +458,7 @@ Starting programming thread 'Init PDA'
 ```
 
 The following request should eventually report `"status":"Ready"`, panel type
-`PDA-8 Combo`, and version `T.0.1`:
+`PDA-16 Combo`, and version `T.0.1`:
 
 ```bash
 curl http://127.0.0.1:8081/api/status

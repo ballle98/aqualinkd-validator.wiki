@@ -15,6 +15,7 @@ fixture.
 
 - [High-level design](High-Level-Design)
 - [Jandy Power Center emulator](Jandy-Windows-Panel-Simulator)
+- [Developer validation environment](Developer-Validation-Environment)
 
 ## Project tracking
 
