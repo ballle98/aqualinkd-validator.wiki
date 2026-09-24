@@ -288,23 +288,36 @@ The tested Alwin32 package exposes 15 Power Center models. A complete
 `rs485mon -p -1 -a` poll-cycle capture was run against every model on
 2026-09-19. All models reported panel revision `T.0.1`.
 
-| Power Center menu model | Reported panel type | Protocol result |
-| --- | --- | --- |
-| `B29221 (8 Combo)` | `RS-8 Combo` | Full RS |
-| `B29222 (6 Combo)` | `RS-6 Combo` | Full RS |
-| `B29223 (4 Combo)` | `RS-4 Combo` | Full RS |
-| `B29224 (8 Only)` | `RS-8 Only` | Full RS |
-| `B29225 (6 Only)` | `RS-6 Only` | Full RS |
-| `B29226 (4 Only)` | `RS-4 Only` | Full RS |
-| `B29227 (Dual Equ 2/6)` | `RS-2/6 Dual` | Full RS |
-| `B29230 (12 Combo)` | `RS-12 Combo` | Full RS |
-| `B29231 (16 Combo)` | `RS-16 Combo` | Full RS |
-| `B29232 (12 Only)` | `RS-12 Only` | Full RS |
-| `B29233 (16 Only)` | `RS-16 Only` | Full RS |
-| `B29234 (Dual Equ 2/10)` | `RS-2/10 Dual` | Full RS |
-| `B29235 (Dual Equ 2/14)` | `RS-2/14 Dual` | Full RS |
-| `E260808 (PD 8 Combo)` | `PD-8 Combo` | PDA/AquaPalm only |
-| `E260809 (PD 8 Only)` | `PD-8 Only` | PDA/AquaPalm only |
+The ID column records the address selected by `rs485mon` for each AqualinkD
+interface, plus other protocol families observed in the poll cycle. `AB` is
+AllButton, `AP` is the AquaPalm/PDA protocol, `OT` is OneTouch, `AQT` is
+AquaLink Touch, and `iAQ` is the local iAquaLink RS protocol. An `alt` entry is
+an alternative operating mode, not another interface to enable concurrently.
+
+| Power Center menu model | Reported panel type | Protocol result | Observed protocols and usable device IDs |
+| --- | --- | --- | --- |
+| `B29221 (8 Combo)` | `RS-8 Combo` | Full RS | AB `0x0b`; RSSA `0x48`; OT `0x40-0x43` (polled); AQT `0x30`; iAQ `0xa0`*; AP `0x60` alt |
+| `B29222 (6 Combo)` | `RS-6 Combo` | Full RS | AB `0x0b`; RSSA `0x48`; OT `0x40-0x43` (polled); AQT `0x30`; iAQ `0xa0`*; AP `0x60` alt |
+| `B29223 (4 Combo)` | `RS-4 Combo` | Full RS | AB `0x0b`; RSSA `0x48`; OT `0x40-0x43` (polled); AQT `0x30`; iAQ `0xa0`*; AP `0x60` alt |
+| `B29224 (8 Only)` | `RS-8 Only` | Full RS | AB `0x0a`; RSSA `0x48`; OT `0x40-0x43` (polled); AQT `0x30`; iAQ `0xa0`*; AP `0x60` alt |
+| `B29225 (6 Only)` | `RS-6 Only` | Full RS | AB `0x0b`; RSSA `0x48`; OT `0x40-0x43` (polled); AQT `0x30`; iAQ `0xa0`*; AP `0x60` alt |
+| `B29226 (4 Only)` | `RS-4 Only` | Full RS | AB `0x0b`; RSSA `0x48`; OT `0x40-0x43` (polled); AQT `0x30`; iAQ `0xa0`*; AP `0x60` alt |
+| `B29227 (Dual Equ 2/6)` | `RS-2/6 Dual` | Full RS | AB `0x08`; RSSA `0x48`; OT `0x40-0x43` (polled); AQT `0x30`; iAQ `0xa0`*; AP `0x60` alt |
+| `B29230 (12 Combo)` | `RS-12 Combo` | Full RS | AB `0x0b`; RSSA `0x48`; OT `0x40-0x43` (polled); AQT `0x30`; iAQ `0xa0`*; AP `0x60` alt |
+| `B29231 (16 Combo)` | `RS-16 Combo` | Full RS | AB `0x0b`; RSSA `0x48`; OT `0x40-0x43` (polled); AQT `0x30`; iAQ `0xa0`*; AP `0x60` alt |
+| `B29232 (12 Only)` | `RS-12 Only` | Full RS | AB `0x0b`; RSSA `0x48`; OT `0x40-0x43` (polled); AQT `0x30`; iAQ `0xa0`*; AP `0x60` alt |
+| `B29233 (16 Only)` | `RS-16 Only` | Full RS | AB `0x0b`; RSSA `0x48`; OT `0x40-0x43` (polled); AQT `0x30`; iAQ `0xa0`*; AP `0x60` alt |
+| `B29234 (Dual Equ 2/10)` | `RS-2/10 Dual` | Full RS | AB `0x0b`; RSSA `0x48`; OT `0x40-0x43` (polled); AQT `0x30`; iAQ `0xa0`*; AP `0x60` alt |
+| `B29235 (Dual Equ 2/14)` | `RS-2/14 Dual` | Full RS | AB `0x0a`; RSSA `0x48`; OT `0x40-0x43` (polled); AQT `0x30`; iAQ `0xa0`*; AP `0x60` alt |
+| `E260808 (PD 8 Combo)` | `PD-8 Combo` | PDA/AquaPalm only | AP `0x60` |
+| `E260809 (PD 8 Only)` | `PD-8 Only` | PDA/AquaPalm only | AP `0x60` |
+
+\* AqualinkD derives iAquaLink ID `0xa0` from AquaLink Touch ID `0x30` when
+`enable_iaqualink=yes`; `rs485mon` recommends the option rather than printing a
+separate `extended_device_id2`. This enables the local RS485 protocol and does
+not connect AqualinkD to Jandy's cloud service. The table records observed
+address/protocol availability; it does not claim that every operation on every
+interface has been functionally validated.
 
 Every B292xx model polled the AllButton, RSSA, OneTouch, and AquaLink Touch
 address ranges. With unused addresses, `rs485mon` recommended an AllButton ID,
@@ -327,6 +340,12 @@ status, and AquaLink Touch supplies extended functions. The validator's RS
 Power Center suites use this recommended profile by default. Pass
 `--rs-protocol-profile allbutton` when intentionally isolating the AllButton
 path.
+
+Use `enable_iaqualink=yes` for the normal full RS Power Center profile when
+`extended_device_id` is an AquaLink Touch ID such as `0x30`. AqualinkD then
+also claims the corresponding iAquaLink ID (`0xa0` for `0x30`). Use
+`enable_iaqualink=no` for forced PDA/AquaPalm tests, for an intentionally
+AllButton-only test, or for another protocol-isolation test such as `rs-time`.
 
 `B29231 (16 Combo)` also polls PDA address `0x60`. The validator therefore uses
 it as the default for both protocol families: PDA targets force
