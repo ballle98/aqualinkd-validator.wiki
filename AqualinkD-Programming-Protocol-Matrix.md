@@ -61,9 +61,13 @@ iAquaTouch extended interface; they do not compete at runtime.
 | Read diagnostics/model | 1st | No | No | No | No | AllButton only. |
 | Read panel programs | 1st | No | No | No | No | AllButton only. |
 | Read auxiliary labels | 1st | No | No | Available | No | Normal RS dispatch uses AllButton; the iAquaTouch implementation is not selected by the generic request. |
+| Turn ordinary physical equipment on/off | 1st | No | No | No | No | Physical filter pump, spa, heater-enable, and auxiliary buttons send their AllButton key directly. Enabling RSSA or an extended interface does not override this path. |
+| Turn an `LC_PROGRAMABLE` light or dimmer on/off | 1st | No | No | No | No | These physical-light types deliberately use AllButton. A dimmer is turned on through the AllButton dimmer programmer and turned off with its AllButton key. |
+| Turn another physical programmable light on/off | 2nd | 1st | No | No | No | RSSA is used when enabled; otherwise the operation falls back to AllButton. This is on/off selection, not color/mode selection. |
+| Turn a virtual-button light on/off | No | No | No | 2nd | 1st | The light-mode selector uses native iAquaLink for an eligible Jandy Infinite light; otherwise a virtual-button light requires iAquaTouch. |
+| Turn a non-light virtual button on/off | No | No | 1st when OneTouch is configured | 2nd | 1st | With a Touch interface, a directly addressable native iAquaLink command wins, followed by the iAquaTouch menu programmer. A OneTouch configuration uses its macro programmer instead. |
 | Set programmable-light mode | 1st | No | No | No | No | `LC_PROGRAMABLE` is forced through AllButton. |
 | Set other light mode or dimmer | 1st or fallback | 4th | No | 3rd | 2nd | An explicit AllButton preference wins first; otherwise native iAquaLink handles Jandy Infinite, explicit/virtual-button iAquaTouch follows, then RSSA, with AllButton as the final fallback. |
-| Operate a virtual button | No | No | No | 1st | No | Virtual buttons require iAquaTouch. They are not physical AllButton circuits. |
 | Run a OneTouch macro | No | No | 1st | No | No | Explicit OneTouch-only action rather than a generic fallback. |
 
 <!-- markdownlint-enable MD013 -->
@@ -72,13 +76,20 @@ OneTouch and iAquaTouch are alternative extended interfaces in the normal RS
 configuration. The table does not imply that both will be active and competing
 for the same request.
 
+Ordinary AllButton and RSSA on/off operations send commands directly and do
+not create an AqualinkD programming thread. Validator cases must confirm the
+resulting equipment state rather than wait for programmer active/completed
+markers.
+
 ## PDA-panel action selection
 
 PDA panels use their own menu programmer for initialization, wake-up, device
 status and on/off control, heater setpoints, freeze protection, SWG percentage
-and boost, time, and light modes. A generic request is translated to its PDA
-equivalent before execution. PDA auxiliary-label programming remains guarded
-by the beta compile-time path.
+and boost, time, and light modes. Ordinary PDA equipment on/off requests use
+`AQ_PDA_DEVICE_ON_OFF`; programmable-light on/off requests use the PDA light
+mode programmer. A generic request is translated to its PDA equivalent before
+execution. PDA auxiliary-label programming remains guarded by the beta
+compile-time path.
 
 Do not infer PDA support from an RS implementation with a similar name. The
 normal startup path rejects a configured extended ID for a PDA panel, and
@@ -101,6 +112,23 @@ RSSA should remain enabled in representative AllButton time tests because it
 does not implement or override time programming. The current `rs-time`
 AllButton-only target is useful as an isolation baseline, but it should not
 remain the only RS configuration tested.
+
+## Equipment on/off validation coverage
+
+<!-- markdownlint-disable MD013 -->
+
+| Validator suite | Covered on/off path |
+| --- | --- |
+| `rs-fast` | Ordinary physical Filter Pump and Aux 1 through direct AllButton keys |
+| `rs-full` | Ordinary physical Filter Pump and every discovered auxiliary through direct AllButton keys |
+| PDA live and Power Center equipment suites | PDA menu programmer with original-state restoration |
+
+<!-- markdownlint-enable MD013 -->
+
+Dedicated coverage is still needed for RSSA physical-light on/off, AllButton
+dimmer behavior, iAquaTouch virtual-button lights, native iAquaLink virtual
+buttons, and OneTouch macros. These are separate paths and should not be
+inferred from an ordinary Aux on/off test.
 
 ## Maintaining this table
 
