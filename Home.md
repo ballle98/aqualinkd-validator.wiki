@@ -14,6 +14,7 @@ fixture.
 ## Guides
 
 - [High-level design](High-Level-Design)
+- [AqualinkD programming protocol matrix](AqualinkD-Programming-Protocol-Matrix)
 - [Jandy Power Center emulator](Jandy-Windows-Panel-Simulator)
 - [Developer validation environment](Developer-Validation-Environment)
 
