@@ -33,37 +33,38 @@ OneTouch or iAquaTouch interface.
 
 ## RS-panel action selection
 
-Legend:
+The numbered cells show effective preference order. The dispatcher uses the
+lowest available number whose conditions apply. Equal numbers identify
+mutually exclusive alternatives, such as the configured OneTouch or
+iAquaTouch extended interface; they do not compete at runtime.
 
-- **Selected**: the generic request or normal startup path can select it.
 - **Available**: an implementation exists, but normal generic dispatch does
   not currently select it for this action.
-- **Direct**: selected outside the threaded generic-programmer override.
 - **No**: no applicable implementation is selected.
 
 <!-- markdownlint-disable MD013 -->
 
 | Programming action | AllButton | RSSA | OneTouch | iAquaTouch | Native iAquaLink | Effective preference and conditions |
 | --- | --- | --- | --- | --- | --- | --- |
-| Read pool/spa heater setpoints | Selected | Selected | Selected | Selected | No | Startup prefers RSSA when enabled. Without RSSA it uses the configured extended programmer; otherwise AllButton. |
-| Set pool heater temperature | Selected | Selected | Selected | Selected | Direct | RSSA wins first. Without RSSA, the configured extended programmer wins; active native iAquaLink replaces the iAquaTouch heater command. AllButton is the fallback. |
-| Set spa heater temperature | Selected | Selected | Selected | Selected | Direct | Same order as pool heater temperature. |
-| Increment pool/spa heater temperature | No | Direct | No | No | No | RSSA is required; there is no generic fallback. |
-| Read freeze-protect setpoint | Selected | No | Available | Available | No | Normal RS startup deliberately uses AllButton; the extended implementations are not selected. |
-| Set freeze-protect temperature | Selected | No | Available | No | No | Generic RS dispatch remains AllButton. The OneTouch implementation exists but is not selected. |
-| Set date and time | Selected | No | Available | Selected | No | iAquaTouch wins only when Touch extended programming is active; otherwise AllButton. The OneTouch override is intentionally disabled. RSSA does not affect selection. |
-| Set SWG percentage | Selected | No | Selected | Selected | No | The configured extended programmer wins; otherwise AllButton. |
-| Set SWG boost | Selected | No | Selected | Selected | No | The configured extended programmer wins; otherwise AllButton. |
-| Set pump RPM | No | No | Selected | Selected | No | OneTouch is used when configured; otherwise iAquaTouch. An extended interface is required. |
-| Set VSP program | No | No | No | Selected | No | iAquaTouch is required. |
-| Set chiller temperature | No | No | No | Selected | Available | Generic dispatch selects iAquaTouch. A native iAquaLink implementation exists but is not currently selected. |
-| Read diagnostics/model | Selected | No | No | No | No | AllButton only. |
-| Read panel programs | Selected | No | No | No | No | AllButton only. |
-| Read auxiliary labels | Selected | No | No | Available | No | Normal RS dispatch uses AllButton; the iAquaTouch implementation is not selected by the generic request. |
-| Set programmable-light mode | Selected | No | No | No | No | `LC_PROGRAMABLE` is forced through AllButton. |
-| Set other light mode or dimmer | Selected | Direct | No | Selected | Direct | Selection depends on light type and `light_programming_interface`: explicit AllButton; native iAquaLink for Jandy Infinite; explicit/virtual-button iAquaTouch; then RSSA; finally AllButton fallback. |
-| Operate a virtual button | No | No | No | Selected | No | Virtual buttons require iAquaTouch. They are not physical AllButton circuits. |
-| Run a OneTouch macro | No | No | Selected | No | No | Explicit OneTouch-only action rather than a generic fallback. |
+| Read pool/spa heater setpoints | 3rd | 1st | 2nd | 2nd | No | Startup prefers RSSA when enabled. Without RSSA it uses the configured extended programmer; otherwise AllButton. |
+| Set pool heater temperature | 3rd | 1st | 2nd | 2nd | 2nd | RSSA wins first. Without RSSA, the configured extended programmer wins; active native iAquaLink replaces the iAquaTouch heater command. AllButton is the fallback. |
+| Set spa heater temperature | 3rd | 1st | 2nd | 2nd | 2nd | Same order as pool heater temperature. |
+| Increment pool/spa heater temperature | No | 1st | No | No | No | RSSA is required; there is no generic fallback. |
+| Read freeze-protect setpoint | 1st | No | Available | Available | No | Normal RS startup deliberately uses AllButton; the extended implementations are not selected. |
+| Set freeze-protect temperature | 1st | No | Available | No | No | Generic RS dispatch remains AllButton. The OneTouch implementation exists but is not selected. |
+| Set date and time | 2nd | No | Available | 1st | No | iAquaTouch wins only when Touch extended programming is active; otherwise AllButton. The OneTouch override is intentionally disabled. RSSA does not affect selection. |
+| Set SWG percentage | 2nd | No | 1st | 1st | No | The configured extended programmer wins; otherwise AllButton. |
+| Set SWG boost | 2nd | No | 1st | 1st | No | The configured extended programmer wins; otherwise AllButton. |
+| Set pump RPM | No | No | 1st | 1st | No | The configured OneTouch or iAquaTouch interface is required. |
+| Set VSP program | No | No | No | 1st | No | iAquaTouch is required. |
+| Set chiller temperature | No | No | No | 1st | Available | Generic dispatch selects iAquaTouch. A native iAquaLink implementation exists but is not currently selected. |
+| Read diagnostics/model | 1st | No | No | No | No | AllButton only. |
+| Read panel programs | 1st | No | No | No | No | AllButton only. |
+| Read auxiliary labels | 1st | No | No | Available | No | Normal RS dispatch uses AllButton; the iAquaTouch implementation is not selected by the generic request. |
+| Set programmable-light mode | 1st | No | No | No | No | `LC_PROGRAMABLE` is forced through AllButton. |
+| Set other light mode or dimmer | 1st or fallback | 4th | No | 3rd | 2nd | An explicit AllButton preference wins first; otherwise native iAquaLink handles Jandy Infinite, explicit/virtual-button iAquaTouch follows, then RSSA, with AllButton as the final fallback. |
+| Operate a virtual button | No | No | No | 1st | No | Virtual buttons require iAquaTouch. They are not physical AllButton circuits. |
+| Run a OneTouch macro | No | No | 1st | No | No | Explicit OneTouch-only action rather than a generic fallback. |
 
 <!-- markdownlint-enable MD013 -->
 
