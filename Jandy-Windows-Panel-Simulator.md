@@ -82,7 +82,7 @@ A physical RS485 electrical layer is not required when both endpoints are
 software. The Jandy application needs a Windows COM port and AqualinkD needs a
 Linux TTY; a raw bidirectional byte stream can join them. The WSL/Wine setup
 uses `B29231 (16 Combo)` as the common PDA and RS validation model under Wine
-9.0. Forced PDA mode has passed Filter Pump and heater programming through its
+11.0. Forced PDA mode has passed Filter Pump and heater programming through its
 AquaPalm interface. RS mode has passed Filter Pump, Aux 1-7, and Aux B1-8.
 Freeze Protect activation and restoration also pass in forced PDA mode. Treat
 this as a functional development environment, not as a physical-panel
@@ -108,18 +108,9 @@ another RS client.
 
 #### Install Wine and the Power Center emulator
 
-The Power Center emulator is a 32-bit Windows application. On Ubuntu 24.04
-under WSL 2:
-
-```bash
-sudo dpkg --add-architecture i386
-sudo apt-get update
-sudo apt-get install wine wine32:i386 wine64 socat xvfb xauth
-```
-
-Installing Wine's 32-bit dependencies used approximately 1.85 GB in the tested
-Ubuntu environment. The running Power Center emulator, Wine helpers, and `socat`
-used roughly 100 MB of memory, substantially less than a Windows VM.
+The Power Center emulator is a 32-bit Windows application. Install Wine and
+create the prefix differently on Ubuntu 24.04 (noble) and Ubuntu 26.04
+(resolute), then run the same installer on both.
 
 Download the official installer directly from Jandy/Fluidra. This URL is the
 **AquaLink RS Simulator** download linked from the Jandy product page:
@@ -135,8 +126,21 @@ curl -L --retry 5 --retry-all-errors \
 
 <!-- markdownlint-enable MD013 -->
 
-Create a dedicated 32-bit Wine prefix and run the installer silently inside
-that prefix:
+##### Ubuntu 24.04 (noble)
+
+Install the distribution's 32-bit Wine packages:
+
+```bash
+sudo dpkg --add-architecture i386
+sudo apt-get update
+sudo apt-get install wine wine32:i386 wine64 socat xvfb xauth
+```
+
+Installing Wine's 32-bit dependencies used approximately 1.85 GB in the tested
+Ubuntu environment. The running Power Center emulator, Wine helpers, and `socat`
+used roughly 100 MB of memory, substantially less than a Windows VM.
+
+Create a dedicated 32-bit prefix and run the installer silently inside it:
 
 ```bash
 WINEARCH=win32 WINEPREFIX="$HOME/.wine-aqualink" wineboot -u
@@ -144,11 +148,85 @@ WINEPREFIX="$HOME/.wine-aqualink" \
   wine ~/Downloads/AquaLink_RS_Simulator.EXE /s
 ```
 
-The tested installer places `Pwrcntr.exe` and its supporting files in:
+##### Ubuntu 26.04 (resolute)
+
+WineHQ publishes the `resolute` suite for `amd64` only. Do **not** run
+`dpkg --add-architecture i386` and do not install `wine32:i386`; Wine 11 uses
+WoW64 to run the 32-bit installer inside a `win64` prefix.
+
+WineHQ serves its signing key ASCII-armored, and apt 3.2 rejects that under a
+`.key` name with `unsupported filetype` or `NO_PUBKEY 76F1A20FF987672F`.
+Dearmor it first:
+
+```bash
+sudo mkdir -p /etc/apt/keyrings
+curl -fsSL https://dl.winehq.org/wine-builds/winehq.key \
+  | gpg --dearmor \
+  | sudo tee /etc/apt/keyrings/winehq-archive.key >/dev/null
+sudo chmod 0644 /etc/apt/keyrings/winehq-archive.key
+```
+
+Add the repository and install stable Wine:
+
+```bash
+sudo tee /etc/apt/sources.list.d/winehq-resolute.sources >/dev/null <<'EOF'
+Types: deb
+URIs: https://dl.winehq.org/wine-builds/ubuntu
+Suites: resolute
+Components: main
+Architectures: amd64
+Signed-By: /etc/apt/keyrings/winehq-archive.key
+EOF
+
+sudo apt-get update
+sudo apt-get install --install-recommends winehq-stable socat xvfb xauth
+```
+
+The dearmored key is a binary file of about 2.3 KB, and the single `wine`
+launcher reports Wine 11:
+
+```bash
+file /etc/apt/keyrings/winehq-archive.key
+wine --version    # wine-11.0
+```
+
+Create the prefix without setting `WINEARCH`, then confirm the WoW64 mode:
+
+```bash
+WINEPREFIX="$HOME/.wine-aqualink" wineboot -u
+grep '#arch' "$HOME/.wine-aqualink/system.reg"   # #arch=win64
+```
+
+Run the installer silently inside that prefix:
+
+```bash
+WINEPREFIX="$HOME/.wine-aqualink" \
+  wine ~/Downloads/AquaLink_RS_Simulator.EXE /s
+```
+
+Wine still needs a display even when the installer is silent. With `DISPLAY`
+unset the installer exits 0 and installs nothing, so a headless host must run
+it under Xvfb:
+
+```bash
+xvfb-run -a env WINEPREFIX="$HOME/.wine-aqualink" \
+  wine ~/Downloads/AquaLink_RS_Simulator.EXE /s
+```
+
+##### Installed layout
+
+A `win32` prefix installs under `Program Files`; a `win64` (WoW64) prefix
+redirects the 32-bit installer to `Program Files (x86)`:
 
 ```text
-~/.wine-aqualink/drive_c/Program Files/Alwin32/
+~/.wine-aqualink/drive_c/Program Files (x86)/Alwin32/   # win64/WoW64 prefix
+~/.wine-aqualink/drive_c/Program Files/Alwin32/         # win32 prefix
 ```
+
+The validator probes `Program Files (x86)` first, then `Program Files`, and
+falls back to the old path in its error message
+(`ballle98/aqualinkd-validator#23`). A nonstandard installation can set
+`power_center_executable` and `simio_executable` explicitly.
 
 The `/s` installation registers `btn32a20.ocx` automatically. This is preferable
 to treating the installer as an archive because merely extracting its files
@@ -158,11 +236,12 @@ the validator repository; the package has no published redistribution license.
 Routine first-run Wine OLE/RPC diagnostics can appear even when Power Center
 starts successfully. A missing-class dialog from the application generally
 means the installation or OCX registration did not complete in this same Wine
-prefix. It can be repaired manually with:
+prefix. It can be repaired manually with the command below; use the directory
+that actually exists:
 
 ```bash
 WINEPREFIX="$HOME/.wine-aqualink" wine regsvr32 \
-  "$HOME/.wine-aqualink/drive_c/Program Files/Alwin32/btn32a20.ocx"
+  "$HOME/.wine-aqualink/drive_c/Program Files (x86)/Alwin32/btn32a20.ocx"
 ```
 
 #### Create the local virtual RS485 cable
@@ -236,9 +315,11 @@ The validator starts Power Center and Simio itself. For manual diagnosis, the
 directly:
 
 ```bash
-cd "$HOME/.wine-aqualink/drive_c/Program Files/Alwin32"
+cd "$HOME/.wine-aqualink/drive_c/Program Files (x86)/Alwin32"
 WINEPREFIX="$HOME/.wine-aqualink" wine ./Pwrcntr.exe NO_SLEEP_DELAYS
 ```
+
+Use `Program Files` instead of `Program Files (x86)` on a `win32` prefix.
 
 Start Jandy's Power Center I/O simulator manually only when diagnosing the
 visible applications outside a managed validator run:
@@ -538,8 +619,8 @@ MinGW cross-compiler. Native Wine is not yet an equivalent documented path,
 however:
 
 - Current Wine uses the new WoW64 architecture for 32-bit Windows applications.
-  Do not copy the tested `WINEARCH=win32` prefix command to macOS; pure 32-bit
-  prefixes are deprecated and unsupported in the new mode. See the
+  Do not copy the Ubuntu 24.04 `WINEARCH=win32` prefix command to macOS; pure
+  32-bit prefixes are deprecated and unsupported in the new mode. See the
   [Wine 11.0 release
   notes](https://list.winehq.org/hyperkitty/list/wine-announce%40list.winehq.org/2026/1/).
 - The installer, FarPoint OCX registration, visible Power Center window,
